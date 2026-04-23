@@ -19,7 +19,7 @@ seccompiler = "0.2.0"
 thiserror = "1.0"
 vhost = { version = "0.8", features = ["vhost-user-master", "vhost-kern", "vhost-user-slave", "xen"] }
 virtio-bindings = "0.2.1"
-vhost-user-frontend = { git = "https://github.com/vireshk/vhost", branch = "frontend/stable", features = ["xen"] }
+vhost-user-frontend = { git = "https://github.com/lkpdn/vhost", branch = "xen-demo", features = ["xen"] }
 virtio-queue = "0.9"
 vm-memory = { version = "0.12", features = ["backend-mmap", "backend-atomic", "backend-bitmap", "xen"] }
 vmm-sys-util = "0.11"
