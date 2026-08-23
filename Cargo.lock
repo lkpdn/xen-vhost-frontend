@@ -285,7 +285,7 @@ dependencies = [
 [[package]]
 name = "vhost-user-frontend"
 version = "0.1.0"
-source = "git+https://github.com/vireshk/vhost?branch=frontend/stable#abf248531a582d8b04db8cd501d9e5429062e869"
+source = "git+https://github.com/lkpdn/vhost.git?branch=xen-demo-2#943943231a811d93032acf426f2928d640c60a31"
 dependencies = [
  "epoll",
  "libc",
