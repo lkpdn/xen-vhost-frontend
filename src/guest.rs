@@ -44,6 +44,10 @@ impl GuestDevices {
         Ok(())
     }
 
+    fn is_ioeventfd_request(&self, ioreq: &ioreq) -> bool {
+        self.0.iter().any(|dev| dev.is_ioeventfd_request(ioreq))
+    }
+
     fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -120,11 +124,32 @@ impl XenGuest {
         // Memory barrier
         fence(Ordering::SeqCst);
 
+        let devices = self.devices.lock().unwrap();
+
+        // The kernel ioeventfd handler owns registered queue notifications.
+        // Leave both the request state and the response event channel to it.
+        if devices.is_ioeventfd_request(ioreq) {
+            return Ok(());
+        }
+
+        // The kernel may have completed and Xen may have reused the slot while
+        // the request was being inspected. Revalidate it before taking ownership.
+        if ioreq.state() != STATE_IOREQ_READY as u8 {
+            return Ok(());
+        }
+
+        // Memory barrier
+        fence(Ordering::SeqCst);
+
+        if devices.is_ioeventfd_request(ioreq) {
+            return Ok(());
+        }
+
         ioreq.set_state(STATE_IOREQ_INPROCESS as u8);
 
         match ioreq.type_ as u32 {
             IOREQ_TYPE_COPY => {
-                self.devices.lock().unwrap().io_event(ioreq)?;
+                devices.io_event(ioreq)?;
             }
 
             IOREQ_TYPE_INVALIDATE => println!("Invalidate Ioreq type is Not implemented"),
@@ -133,6 +158,15 @@ impl XenGuest {
 
         // Memory barrier
         fence(Ordering::SeqCst);
+
+        let state = ioreq.state();
+        if state != STATE_IOREQ_INPROCESS as u8 {
+            eprintln!(
+                "Guest {} vCPU {} ioreq state changed: expected {}, got {}",
+                self.fe_domid, cpu, STATE_IOREQ_INPROCESS, state
+            );
+            return Ok(());
+        }
 
         ioreq.set_state(STATE_IORESP_READY as u8);
 

@@ -154,6 +154,10 @@ impl XenDevice {
             .ummap_io_range_from_ioreq_server(self.addr, VIRTIO_MMIO_IO_SIZE)
     }
 
+    pub fn is_ioeventfd_request(&self, ioreq: &ioreq) -> bool {
+        self.mmio.lock().unwrap().is_ioeventfd_request(ioreq)
+    }
+
     pub fn io_event(&self, ioreq: &mut ioreq) -> Result<()> {
         self.mmio.lock().unwrap().io_event(ioreq, self)
     }

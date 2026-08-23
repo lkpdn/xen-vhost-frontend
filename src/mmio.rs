@@ -30,12 +30,27 @@ use vm_memory::{
 
 use vmm_sys_util::eventfd::{EventFd, EFD_NONBLOCK};
 
-use super::{device::XenDevice, guest::XenGuest, Error, Result};
-use xen_bindings::bindings::{ioreq, IOREQ_READ, IOREQ_WRITE, XC_PAGE_SHIFT, XC_PAGE_SIZE};
+use super::{
+    device::XenDevice, guest::XenGuest, xdm::VIRTIO_MMIO_QUEUE_NOTIFY_SIZE, Error, Result,
+};
+use xen_bindings::bindings::{
+    ioreq, IOREQ_READ, IOREQ_TYPE_COPY, IOREQ_WRITE, XC_PAGE_SHIFT, XC_PAGE_SIZE,
+};
 use xen_ioctls::xc_domain_info;
 
 const GUEST_RAM0_BASE: u64 = 0x40000000; // 3GB of low RAM @ 1GB
 const XEN_GRANT_ADDR_OFF: u64 = 1 << 63;
+const QUEUE_NOTIFY_VQ_MASK: u64 = 0xffff;
+
+fn is_ioeventfd_request(ioreq: &ioreq, addr: u64, queues_count: usize) -> bool {
+    let vq = (ioreq.data & QUEUE_NOTIFY_VQ_MASK) as usize;
+
+    ioreq.type_ as u32 == IOREQ_TYPE_COPY
+        && ioreq.dir() as u32 == IOREQ_WRITE
+        && ioreq.addr == addr + VIRTIO_MMIO_QUEUE_NOTIFY as u64
+        && ioreq.size == VIRTIO_MMIO_QUEUE_NOTIFY_SIZE
+        && vq < queues_count
+}
 
 fn get_dom_size(domid: u16) -> Result<usize> {
     let info = xc_domain_info(domid, 1);
@@ -439,6 +454,10 @@ impl XenMmio {
             .map_err(Error::VhostFrontendActivateError)
     }
 
+    pub fn is_ioeventfd_request(&self, ioreq: &ioreq) -> bool {
+        is_ioeventfd_request(ioreq, self.addr, self.queues_count)
+    }
+
     pub fn io_event(&mut self, ioreq: &mut ioreq, dev: &XenDevice) -> Result<()> {
         let mut offset = ioreq.addr - self.addr;
 
@@ -477,5 +496,59 @@ impl Drop for XenMmio {
                 .set_ioeventfd(&kick, ioreq, xec.ports(), self.addr, index as u32, false)
                 .unwrap();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xen_bindings::bindings::{IOREQ_TYPE_INVALIDATE, STATE_IOREQ_READY};
+
+    const MMIO_BASE: u64 = 0x1000;
+
+    fn queue_notify_request(vq: u64) -> ioreq {
+        ioreq {
+            addr: MMIO_BASE + VIRTIO_MMIO_QUEUE_NOTIFY as u64,
+            data: vq,
+            count: 1,
+            size: VIRTIO_MMIO_QUEUE_NOTIFY_SIZE,
+            vp_eport: 0,
+            _pad0: 0,
+            _bitfield_align_1: [],
+            _bitfield_1: ioreq::new_bitfield_1(STATE_IOREQ_READY as u8, 0, IOREQ_WRITE as u8, 0, 0),
+            type_: IOREQ_TYPE_COPY as u8,
+        }
+    }
+
+    #[test]
+    fn matches_registered_queue_notifications() {
+        assert!(is_ioeventfd_request(&queue_notify_request(0), MMIO_BASE, 2));
+        assert!(is_ioeventfd_request(
+            &queue_notify_request(0x1234_0001),
+            MMIO_BASE,
+            2
+        ));
+    }
+
+    #[test]
+    fn rejects_requests_not_handled_by_ioeventfd() {
+        let mut ioreq = queue_notify_request(2);
+        assert!(!is_ioeventfd_request(&ioreq, MMIO_BASE, 2));
+
+        ioreq = queue_notify_request(0);
+        ioreq.addr += 4;
+        assert!(!is_ioeventfd_request(&ioreq, MMIO_BASE, 2));
+
+        ioreq = queue_notify_request(0);
+        ioreq.size = 2;
+        assert!(!is_ioeventfd_request(&ioreq, MMIO_BASE, 2));
+
+        ioreq = queue_notify_request(0);
+        ioreq.set_dir(IOREQ_READ as u8);
+        assert!(!is_ioeventfd_request(&ioreq, MMIO_BASE, 2));
+
+        ioreq = queue_notify_request(0);
+        ioreq.type_ = IOREQ_TYPE_INVALIDATE as u8;
+        assert!(!is_ioeventfd_request(&ioreq, MMIO_BASE, 2));
     }
 }

@@ -10,6 +10,7 @@ use xen_bindings::bindings::ioreq;
 use xen_ioctls::{XenDeviceModelHandle, HVM_IOREQSRV_BUFIOREQ_OFF};
 
 pub const VIRTIO_IRQ_HIGH: u32 = 1;
+pub const VIRTIO_MMIO_QUEUE_NOTIFY_SIZE: u32 = 4;
 
 pub struct XenDeviceModel {
     xdmh: XenDeviceModelHandle,
@@ -106,11 +107,27 @@ impl XenDeviceModel {
         set: bool,
     ) -> Result<()> {
         if set {
-            self.xdmh
-                .set_ioeventfd(kick, ioreq, ports, addr, 4, vq, self.vcpus, self.domid)
+            self.xdmh.set_ioeventfd(
+                kick,
+                ioreq,
+                ports,
+                addr,
+                VIRTIO_MMIO_QUEUE_NOTIFY_SIZE,
+                vq,
+                self.vcpus,
+                self.domid,
+            )
         } else {
-            self.xdmh
-                .clear_ioeventfd(kick, ioreq, ports, addr, 4, vq, self.vcpus, self.domid)
+            self.xdmh.clear_ioeventfd(
+                kick,
+                ioreq,
+                ports,
+                addr,
+                VIRTIO_MMIO_QUEUE_NOTIFY_SIZE,
+                vq,
+                self.vcpus,
+                self.domid,
+            )
         }
         .map_err(Error::XenIoctlError)
     }
