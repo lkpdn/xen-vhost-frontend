@@ -54,8 +54,8 @@ This is only tested for `AARCH64` currently.
   backend is running in Dom0, else this can be skipped if the backend is running
   in any of the domUs.
 
-  xen-vhost-frontend currently supports I2C, FS, and GPIO backends. You can add
-  support for more devices by adding a relevant entry in
+  xen-vhost-frontend currently supports I2C, FS, GPIO and CAN backends. You can
+  add support for more devices by adding a relevant entry in
   `src/supported_devices.rs` file. You would also need to update the following
   structure with number and size of virtqueues:
   https://github.com/vireshk/vhost/blob/main/crates/vhost-user-frontend/src/lib.rs#L185.
